@@ -1,0 +1,9 @@
+# 雷切參數。功率與速度沒有通用值，做完試切後填入，留空代表未確認。
+type: laser
+machine: ""
+material: 壓克力
+settings:
+  power: ""
+  speed: ""
+  passes: ""
+  air_assist: ""

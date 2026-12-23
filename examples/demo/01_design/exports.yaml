@@ -1,0 +1,27 @@
+# 由 import 指令維護，請勿手動修改
+schema_version: 1
+files:
+  exchange/DEMO-L-001_panel.dxf:
+    part: DEMO-L-001
+    kind: dxf
+    sha256: 62038c95c4d69d0e6b5965d81bfff7b549e9cec983320acff6de1bf1e30e29ff
+    rev: A
+    source_sha256: c58e629cc836ca774628cd40f28ea98e71a7f2736655955c0cb4b388f005b755
+    source_version: null
+    imported_at: '2026-12-23T03:38:48+00:00'
+  exchange/DEMO-P-001_base.step:
+    part: DEMO-P-001
+    kind: step
+    sha256: 3f6e0a89e37e26bb3132504a2eca65e58741093048f75bf5fe39316ef6cbd894
+    rev: A
+    source_sha256: c58e629cc836ca774628cd40f28ea98e71a7f2736655955c0cb4b388f005b755
+    source_version: null
+    imported_at: '2026-12-23T03:38:48+00:00'
+  exchange/DEMO-P-001_base.stl:
+    part: DEMO-P-001
+    kind: stl
+    sha256: a4bfa79a9234aeea46618e0135169b3301c84f21496cc819c94d232accb4ac07
+    rev: A
+    source_sha256: c58e629cc836ca774628cd40f28ea98e71a7f2736655955c0cb4b388f005b755
+    source_version: null
+    imported_at: '2026-12-23T03:38:48+00:00'

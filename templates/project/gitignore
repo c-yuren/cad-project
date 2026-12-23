@@ -1,0 +1,11 @@
+# CAD 暫存與備份
+OldVersions/
+*.bak
+*.tmp
+*.FCBak
+*.lck
+~$*
+Thumbs.db
+.DS_Store
+# 未完成的發布
+02_release/.tmp-*/

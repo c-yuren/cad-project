@@ -1,0 +1,110 @@
+# 腳本讀取的規則。文字說明在 specs/；兩者衝突時以本檔為準。
+schema_version: 1
+
+categories:            # required / optional 為發布時需要與可附帶的檔案種類
+  A: {label: 組立, required: [], optional: [step, drawing]}
+  P: {label: 列印, required: [stl, step], optional: [3mf, drawing]}
+  L: {label: 雷切, required: [dxf], optional: [svg, step, drawing]}
+  B: {label: 外購, required: [], optional: []}
+
+kinds:                 # 副檔名 -> 檔案種類；發布子資料夾
+  stl: {ext: [.stl], folder: stl}
+  step: {ext: [.step, .stp], folder: step}
+  dxf: {ext: [.dxf], folder: laser}
+  svg: {ext: [.svg], folder: laser}
+  3mf: {ext: [.3mf], folder: stl}
+  drawing: {ext: [.pdf], folder: drawings}
+
+naming:
+  project_code: '[A-Z][A-Z0-9]{1,7}'
+  revision: '[A-Z]{1,2}'
+  forbidden_chars: '\/:*?"<>| '
+  version_words: '(?i)([ _\-.](v\d+|ver\d+|rev\d+|final|old|new|copy|backup)\b|最終|舊版|新版|複製|副本|\(\d+\))'
+
+folders: [00_docs, 01_design, 02_release, 03_trial, 04_production, profiles]
+
+dxf:
+  layers:              # 圖層名稱（不分大小寫）
+    cut: [CUT, 切割]
+    engrave: [ENGRAVE, 雕刻]
+    score: [SCORE, 劃線]
+  default_layer_as_cut: true   # 圖層 0 視為切割（會警告）
+  tolerance_mm: 0.01
+
+stl:
+  min_size_mm: 1.0     # 最大邊小於此值視為單位錯誤
+  warn_size_mm: 5.0
+
+materials:             # 雷切禁用與注意材料；禁用不可豁免
+  banned:
+    - {match: [pvc, vinyl, polyvinyl, 聚氯乙烯], reason: 加熱釋出氯氣類腐蝕性氣體}
+    - {match: [ptfe, teflon, 鐵氟龍], reason: 加熱釋出有毒含氟氣體}
+    - {match: [fiberglass, frp, cfrp, 玻璃纖維, 碳纖維], reason: 樹脂燃燒產生有害氣體與粉塵}
+  caution:
+    - {match: [abs], reason: 易熔並產生有害煙氣}
+    - {match: [pc, polycarbonate, 聚碳酸酯], reason: 切割品質差且易燃}
+    - {match: [hdpe, pe, 聚乙烯], reason: 易熔、易起火}
+    - {match: [合成皮, pleather, leatherette], reason: 可能含 PVC，先確認成分}
+
+lists:                 # [資料鍵, 欄位標題]，順序即輸出順序
+  BOM:
+    - [seq, 項次]
+    - [id, 料號]
+    - [rev, 版次]
+    - [name, 名稱]
+    - [category, 類別]
+    - [qty, 數量]
+    - [material, 材料]
+    - [notes, 備註]
+  print:
+    - [id, 料號]
+    - [rev, 版次]
+    - [name, 名稱]
+    - [file, 檔名]
+    - [qty, 數量]
+    - [material, 材料]
+    - [color, 顏色]
+    - [profile, 機台設定]
+    - [layer_height_mm, 層高_mm]
+    - [walls, 壁數]
+    - [infill_percent, 填充_%]
+    - [supports, 支撐]
+    - [orientation, 擺放方向]
+    - [bbox, 外框尺寸_mm]
+    - [minutes, 預估時間_分]
+    - [grams, 預估重量_g]
+    - [join, 接合方式]
+    - [notes, 備註]
+  cut:
+    - [id, 料號]
+    - [rev, 版次]
+    - [name, 名稱]
+    - [file, 檔名]
+    - [qty, 數量]
+    - [material, 材料]
+    - [thickness_mm, 板厚_mm]
+    - [profile, 機台設定]
+    - [power, 功率]
+    - [speed, 速度]
+    - [passes, 次數]
+    - [air_assist, 輔助氣體]
+    - [kerf, 切縫補償]
+    - [bbox, 外框尺寸_mm]
+    - [notes, 備註]
+  purchase:
+    - [id, 料號]
+    - [name, 名稱]
+    - [spec, 規格]
+    - [qty, 數量]
+    - [supplier, 供應商]
+    - [link, 連結]
+    - [price, 單價]
+    - [notes, 備註]
+  rework:
+    - [id, 料號]
+    - [rev, 版次]
+    - [name, 名稱]
+    - [category, 類別]
+    - [need, 需製作數量]
+    - [reason, 原因]
+    - [file, 檔名]

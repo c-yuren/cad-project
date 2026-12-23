@@ -1,0 +1,29 @@
+# 示範資料，不是可製作的設計
+schema_version: 1
+parts:
+  - id: DEMO-P-001
+    name: base
+    category: P
+    rev: "A"
+    qty: 2
+    material: PLA
+    profile: fdm-pla
+    source: native/cadquery/model.py
+    expected_size_mm: [40, 30, 4]
+    orientation: 底面朝下
+  - id: DEMO-L-001
+    name: panel
+    category: L
+    rev: "A"
+    qty: 1
+    material: 壓克力
+    thickness_mm: 3.0
+    profile: laser-acrylic-3mm
+    source: native/cadquery/model.py
+    expected_size_mm: [80, 50]
+  - id: DEMO-B-001
+    name: M3x8_螺絲
+    category: B
+    rev: "A"
+    qty: 4
+    spec: M3 x 8 mm

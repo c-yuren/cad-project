@@ -1,0 +1,33 @@
+# 以位元組原樣保存，避免換行轉換改變雜湊值
+01_design/** -text
+02_release/** -text
+03_trial/** -text
+
+# 二進位與大型 CAD 檔走 Git LFS
+*.[iI][pP][tT] filter=lfs diff=lfs merge=lfs -text
+*.[iI][aA][mM] filter=lfs diff=lfs merge=lfs -text
+*.[iI][dD][wW] filter=lfs diff=lfs merge=lfs -text
+*.[dD][wW][gG] filter=lfs diff=lfs merge=lfs -text
+*.[iI][pP][jJ] filter=lfs diff=lfs merge=lfs -text
+*.[sS][lL][dD][pP][rR][tT] filter=lfs diff=lfs merge=lfs -text
+*.[sS][lL][dD][aA][sS][mM] filter=lfs diff=lfs merge=lfs -text
+*.[sS][lL][dD][dD][rR][wW] filter=lfs diff=lfs merge=lfs -text
+*.[fF]3[dD] filter=lfs diff=lfs merge=lfs -text
+*.[fF]3[zZ] filter=lfs diff=lfs merge=lfs -text
+*.[fF][cC][sS][tT][dD] filter=lfs diff=lfs merge=lfs -text
+*.3[dD][mM] filter=lfs diff=lfs merge=lfs -text
+*.[bB][lL][eE][nN][dD] filter=lfs diff=lfs merge=lfs -text
+*.[sS][kK][pP] filter=lfs diff=lfs merge=lfs -text
+*.[pP][rR][tT] filter=lfs diff=lfs merge=lfs -text
+*.[cC][aA][tT][pP][aA][rR][tT] filter=lfs diff=lfs merge=lfs -text
+*.[cC][aA][tT][pP][rR][oO][dD][uU][cC][tT] filter=lfs diff=lfs merge=lfs -text
+*.[sS][tT][lL] filter=lfs diff=lfs merge=lfs -text
+*.3[mM][fF] filter=lfs diff=lfs merge=lfs -text
+*.[sS][tT][eE][pP] filter=lfs diff=lfs merge=lfs -text
+*.[sS][tT][pP] filter=lfs diff=lfs merge=lfs -text
+*.[pP][dD][fF] filter=lfs diff=lfs merge=lfs -text
+*.[xX][lL][sS][xX] filter=lfs diff=lfs merge=lfs -text
+*.[pP][nN][gG] filter=lfs diff=lfs merge=lfs -text
+*.[jJ][pP][gG] filter=lfs diff=lfs merge=lfs -text
+
+# 二進位 CAD 檔無法合併；多人協作時可用 git lfs lock
