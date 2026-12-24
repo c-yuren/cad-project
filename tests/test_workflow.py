@@ -159,6 +159,15 @@ class CheckTest(ProjectCase):
         dxf_file(self.cur / "面板.dxf")
         self.assertEqual(self.codes(), {"BANNED_MATERIAL"})
 
+    def test_consumables_need_no_quantity(self):
+        self.parts(熱熔膠={"製程": "耗材"}, 線材={"製程": "耗材", "數量": "2 m"})
+        self.assertEqual(self.codes(), set())
+        self.publish("耗材")
+        rows = [[c.value for c in r] for r in load_workbook(self.cur / "輸出/清單.xlsx")["外購"].iter_rows()]
+        got = {r[0]: r[rows[1].index("數量")] for r in rows[2:]}
+        self.assertEqual(got, {"熱熔膠": "適量", "線材": "2 m"})
+        self.assertIn("沒有待製作", self.cli("status"))
+
     def test_bad_entries(self):
         self.parts(a=printed(數量=0), b={"製程": "鑄造", "數量": 1}, c=printed())
         self.assertLessEqual({"BAD_QTY", "BAD_PROCESS", "MISSING_FILE"}, self.codes())

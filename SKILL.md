@@ -28,7 +28,7 @@ python <skill>/scripts/cad_release.py <指令> --project <專案資料夾>
 |---|---|
 | 開一個新專案 | `init --name …`；問用途與限制寫進 `文件/需求.md`；改 `專案.yaml` 的機台範圍 |
 | 畫 / 改某機構 | （必要時 `new`）寫模型、更新 `零件.yaml`、`preview`，自己先看 PNG 確認，再傳給使用者 |
-| 出版 | 缺數量或材料先問；`publish --reason "一句話"`；回報變更與待製作；提交並打 tag |
+| 出版 | 缺數量或材料先問（膠、線材、端子等記為 `耗材`，不用問用量）；`publish --reason "一句話"`；回報變更與待製作；提交並打 tag |
 | 改了但舊件能用 | `publish … --compatible 零件名` |
 | 指爪印好了 | `made --part 指爪`（部分完成加 `--qty`）；都好了用 `made --all` |
 | 升大版 | `new --major` |

@@ -85,10 +85,12 @@ class Build:
         if process not in processes:
             return self.add("error", "BAD_PROCESS", name, "製程需為 " + "、".join(processes))
         qty = spec.get("數量")
-        if type(qty) is not int or qty < 1:
+        if process == "耗材":
+            qty = "適量" if qty in (None, "") else qty     # 用量不精算，不擋出版
+        elif type(qty) is not int or qty < 1:
             return self.add("error", "BAD_QTY", name, "數量需為正整數")
         material, thickness = spec.get("材料"), spec.get("板厚")
-        if process != "外購" and not material:
+        if processes[process] and not material:
             self.add("error", "NO_MATERIAL", name, "缺少材料")
         if process == "雷切":
             self.findings.extend(material_findings(material, name))
@@ -113,7 +115,7 @@ class Build:
                   "版本": self.version.name, "可沿用": [], "檔案": {}, "圖面版本": None,
                   "尺寸": None, "指紋": None, "規格": spec}
         self.parts[name] = record
-        if process == "外購":
+        if not processes[process]:          # 外購、耗材沒有檔案
             record["版本"] = ""
             return
 
@@ -272,7 +274,7 @@ def made_totals(project):
 def pending(project, parts):
     totals, rows = made_totals(project), []
     for name, part in parts.items():
-        if part["製程"] == "外購":
+        if not rules()["processes"][part["製程"]]:
             continue
         usable = {part["版本"], *part["可沿用"]}
         need = part["數量"] - sum(totals.get((name, v), 0) for v in usable)
@@ -300,13 +302,13 @@ def rows_for(project, parts, kerf):
         defaults = (project.config.get("列印預設") or {}) if part["製程"] == "列印" else \
             (project.config.get("雷切參數") or {}).get(material, {}) if part["製程"] == "雷切" else {}
         main = next(iter(rules()["processes"][part["製程"]]), None)
-        row = {**(defaults or {}), **spec, "零件": name, "機構": part["機構"], "版本": part["版本"],
+        row = {**(defaults or {}), **spec, "數量": part["數量"], "零件": name, "機構": part["機構"], "版本": part["版本"],
                "檔名": pathlib.PurePosixPath(part["檔案"].get(main, "")).name,
                "板厚_mm": part["板厚"], "切縫補償": kerf,
                "外框尺寸_mm": _fmt(part["尺寸"]) if part["尺寸"] else "",
                "圖面": pathlib.PurePosixPath(part["檔案"].get("drawing", "")).name}
         tables["全部零件"].append(row)
-        tables[part["製程"]].append(row)
+        tables["外購" if part["製程"] == "耗材" else part["製程"]].append(row)
     tables["待製作"] = pending(project, parts)
     return tables
 
@@ -465,7 +467,7 @@ def record_made(project, name=None, qty=None, label=None, note="", everything=Fa
     if everything:
         new = [{"零件": r["零件"], "版本": r["版本"], "數量": r["需製作數量"]} for r in pending(project, parts)]
     else:
-        if name not in parts or parts[name]["製程"] == "外購":
+        if name not in parts or not rules()["processes"][parts[name]["製程"]]:
             raise UserError(f"最新出版版本沒有可製作的零件「{name}」")
         if label:
             version_key(label)
@@ -491,7 +493,7 @@ def preview(project, only=()):
     models, shapes, made, skipped = model.Models(version), {}, [], []
     with tempfile.TemporaryDirectory() as temp:
         for name, spec in specs.items():
-            if spec.get("製程") == "外購" or (only and name not in only):
+            if spec.get("製程") in ("外購", "耗材") or (only and name not in only):
                 continue
             stl = version.find_files(name).get("stl", [None])[0]
             if spec.get("模型"):
