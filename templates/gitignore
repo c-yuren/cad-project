@@ -1,0 +1,12 @@
+OldVersions/
+舊版本/_放棄/
+輸出/預覽/
+__pycache__/
+*.bak
+*.tmp
+*.FCBak
+*.lck
+~$*
+.tmp-*/
+Thumbs.db
+.DS_Store

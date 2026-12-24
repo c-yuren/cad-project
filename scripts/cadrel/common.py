@@ -78,14 +78,6 @@ def rules():
     return load_yaml(SKILL_ROOT / "rules" / "rules.yaml")
 
 
-def kind_of(path):
-    suffix = pathlib.Path(path).suffix.lower()
-    for kind, spec in rules()["kinds"].items():
-        if suffix in spec["ext"]:
-            return kind
-    return None
-
-
 def inside(base, path):
     """path 解析後是否位於 base 之內。"""
     try:

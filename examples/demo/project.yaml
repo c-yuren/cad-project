@@ -1,7 +1,0 @@
-schema_version: 1
-code: DEMO                        # 2-8 碼大寫英數字，料號前綴
-name: "示範：小支架與面板"
-mode: full                       # full | lite
-units: mm
-build_volume_mm: [220, 220, 250] # 印表機列印範圍，請改成實際機型
-laser_bed_mm: [600, 400]         # 雷切工作範圍，請改成實際機型

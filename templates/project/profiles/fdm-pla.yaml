@@ -1,9 +1,0 @@
-# 製程參數範例。實際值以你的機台試印結果為準。
-type: print
-machine: ""
-material: PLA
-settings:
-  layer_height_mm: 0.2
-  walls: 3
-  infill_percent: 20
-  supports: 無

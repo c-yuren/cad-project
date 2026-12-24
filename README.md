@@ -1,6 +1,6 @@
 # cad-release
 
-3D 列印與雷切工程專案的工作流，不限 CAD 軟體。本 repo 是工具與專案範本；實際專案建議各自一個 repo。
+3D 列印與雷切專案：**畫圖 → 出版（完整檔案＋清單）→ 製作 → 改版**。
 
 ## 安裝
 
@@ -11,19 +11,11 @@ git clone https://github.com/c-yuren/cad-project.git ~/.claude/skills/cad-releas
 pip install -r ~/.claude/skills/cad-release/requirements.txt
 ```
 
-之後在 Claude Code 說「用 cad-release 建一個新專案」。也可以直接用指令。
+在 Claude Code 說「用 cad-release 開一個新專案，做 ……」。
 
-## 快速開始
+## 範例
 
-```
-python scripts/cad_release.py init --project ../rbt --code RBT --name 機器手臂
-# 編輯 ../rbt/parts.yaml，匯出檔放 ../rbt/01_design/exchange/
-python scripts/cad_release.py import  --project ../rbt
-python scripts/cad_release.py check   --project ../rbt
-python scripts/cad_release.py release --project ../rbt --approved-by 姓名 --reason 首版 --checklist-confirmed
-```
-
-`examples/demo/` 是發布過一版的範例專案（數值僅供示範，不是可製作的設計）。
+`examples/demo/`：出版過 V1.0 與 V1.1 的小專案（數值僅供示範）。
 
 ## 測試
 
@@ -31,6 +23,6 @@ python scripts/cad_release.py release --project ../rbt --approved-by 姓名 --re
 python -m unittest discover -s tests -v
 ```
 
-## 文件
+未安裝 CadQuery 時，相關測試會略過。
 
-流程見 `SKILL.md`，規範見 `specs/`，腳本讀取的規則在 `rules/rules.yaml`。
+流程見 `SKILL.md`，規則見 `specs/` 與 `rules/rules.yaml`。

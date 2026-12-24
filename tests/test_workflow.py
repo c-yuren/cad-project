@@ -3,282 +3,171 @@ import unittest
 
 from openpyxl import load_workbook
 
-from helpers import ProjectCase, box_stl, dxf_file, step_file
-from cadrel.common import read_csv, rules
+from helpers import ProjectCase, box_stl, dxf_file, laser, pdf_file, printed
+from cadrel.common import rules
 
 
-class ReleaseTest(ProjectCase):
+class FlowTest(ProjectCase):
     def setUp(self):
         super().setUp()
-        self.parts(self.printed(), self.laser())
-        self.export_printed()
-        dxf_file(self.ex / "TST-L-001_panel.dxf")
-        self.cli("import")
+        self.parts(指爪=printed(), 面板=laser(), M3螺絲={"製程": "外購", "數量": 4, "機構": "共用"})
+        box_stl(self.cur / "夾爪" / "指爪.stl")
+        dxf_file(self.cur / "底座" / "面板.dxf")
 
-    def rel(self, name):
-        return self.root / "02_release" / name
+    def change_finger(self, x):
+        box_stl(self.cur / "夾爪" / "指爪.stl", x=x)
 
-    def test_first_release_layout_and_lists(self):
-        self.release()
-        r01 = self.rel("R01")
-        for name in ("stl/TST-P-001_A_base.stl", "step/TST-P-001_A_base.step",
-                     "laser/TST-L-001_A_panel.dxf", "lists/TST_R01_BOM.csv", "lists/TST_R01_lists.xlsx"):
-            self.assertTrue((r01 / name).is_file(), name)
-        row = read_csv(r01 / "lists" / "TST_R01_print.csv")[0]
-        self.assertEqual((row["料號"], row["數量"], row["層高_mm"]), ("TST-P-001", "2", "0.2"))
-        self.assertEqual(row["預估時間_分"], "")
-        bom = read_csv(r01 / "lists" / "TST_R01_BOM.csv")
-        self.assertEqual([r["項次"] for r in bom], ["1", "2"])
-        book = load_workbook(r01 / "lists" / "TST_R01_lists.xlsx")
-        self.assertEqual(len(book.sheetnames), 5)
-        self.assertIn("王小明", (self.root / "CHANGELOG.md").read_text(encoding="utf-8"))
-        self.assertIn("OK", self.cli("verify"))
+    def sheet(self, name, version=None):
+        path = (self.root / "舊版本" / version if version else self.cur) / "輸出" / "清單.xlsx"
+        rows = [[c.value for c in r] for r in load_workbook(path)[name].iter_rows()]
+        return [dict(zip(rows[1], r)) for r in rows[2:]]
 
-    def test_release_needs_checklist_and_clean_check(self):
-        self.cli("release", "--approved-by", "A", "--reason", "x", expect=2)
-        (self.ex / "TST-L-001_panel.dxf").unlink()
-        self.assertIn("MISSING_FILE", self.release(expect=2))
-        self.assertFalse(self.rel("R01").exists())
+    def pending(self):
+        return {r["零件"]: (r["版本"], r["需製作數量"]) for r in self.sheet("待製作")}
 
-    def test_revision_flow_archives_and_reuses(self):
-        self.release()
-        self.parts(self.printed(rev="B"), self.laser())
-        self.assertIn("REEXPORT", self.codes())
-        self.export_printed(x=11)
-        self.cli("import")
-        self.release("加寬")
-        self.assertFalse(self.rel("R01").exists())
-        self.assertTrue(self.rel("_archive/R01/manifest.json").is_file())
-        manifest = json.loads((self.rel("R02") / "manifest.json").read_text(encoding="utf-8"))
-        files = {p["id"]: p["files"] for p in manifest["parts"]}
-        self.assertEqual(files["TST-L-001"][0]["reused_from"], "R01")
-        rework = read_csv(self.rel("R02") / "lists" / "TST_R02_rework.csv")
-        self.assertEqual([(r["料號"], r["需製作數量"]) for r in rework], [("TST-P-001", "2")])
+    def test_first_publish(self):
+        self.publish("首版")
+        out = self.cur / "輸出"
+        self.assertTrue((out / "列印" / "指爪_V1.0.stl").is_file())
+        self.assertTrue((out / "雷切" / "面板_V1.0.dxf").is_file())
+        self.assertEqual(len(self.sheet("全部零件")), 3)
+        self.assertEqual(self.sheet("列印")[0]["層高_mm"], 0.2)
+        self.assertEqual(self.sheet("列印")[0]["機構"], "夾爪")
+        self.assertEqual(self.pending(), {"指爪": ("V1.0", 2), "面板": ("V1.0", 1)})
+        self.assertIn("新增 夾爪／指爪", (self.root / "文件/變更紀錄.md").read_text(encoding="utf-8"))
+        self.publish(expect=2)          # 已出版不可再出版
 
-    def test_changed_geometry_without_revision_is_blocked(self):
-        self.release()
-        self.export_printed(x=11)
-        self.cli("import")
-        self.assertIn("REV_NOT_BUMPED", self.codes())
+    def test_new_version_keeps_old_and_labels_only_changed(self):
+        self.publish("首版")
+        self.cli("new")
+        self.assertEqual(self.cur.name, "V1.1")
+        self.assertTrue((self.root / "舊版本/V1.0/輸出/清單.xlsx").is_file())
+        self.assertFalse((self.cur / "輸出/清單.xlsx").exists())
+        self.change_finger(11)
+        self.publish("指爪加寬")
+        self.assertTrue((self.cur / "輸出/列印/指爪_V1.1.stl").is_file())
+        self.assertTrue((self.cur / "輸出/雷切/面板_V1.0.dxf").is_file())
+        self.cli("verify")
 
-    def test_reexport_with_only_new_timestamp_is_accepted(self):
-        self.release()
-        step_file(self.ex / "TST-P-001_base.step", content="[]", stamp="2027-05-05")
-        self.cli("import")
-        self.assertEqual(self.codes(), set())
+    def test_pending_follows_what_was_actually_made(self):
+        self.publish("首版")
+        self.cli("made", "--part", "指爪", "--qty", "1")
+        self.assertEqual(self.pending()["指爪"], ("V1.0", 1))
+        self.cli("made", "--all")
+        self.assertEqual(self.pending(), {})
+        self.cli("new")
+        self.change_finger(11)
+        self.publish("改")
+        self.assertEqual(self.pending(), {"指爪": ("V1.1", 2)})
+        self.assertIn("做過 V1.0", self.sheet("待製作")[0]["原因"])
+        self.cli("new")                 # V1.1 沒做就出 V1.2，仍要列出
+        self.publish("不改")
+        self.assertEqual(self.pending(), {"指爪": ("V1.1", 2)})
 
-    def test_missing_export_reuses_released_file(self):
-        self.release()
-        for path in self.ex.iterdir():
-            path.unlink()
-        self.assertEqual(self.codes(), set())
+    def test_compatible_keeps_old_prints_usable(self):
+        self.publish("首版")
+        self.cli("made", "--all")
+        self.cli("new")
+        self.change_finger(10.1)
+        self.publish("倒角", "--compatible", "指爪")
+        self.assertEqual(self.pending(), {})
 
-    def test_thickness_change_requires_revision(self):
-        self.release()
-        self.parts(self.printed(), self.laser(thickness_mm=3.1))
-        self.assertIn("PART_CHANGED", self.codes())
+    def test_rollback_restores_old_label(self):
+        self.publish("首版")
+        self.cli("made", "--all")
+        self.cli("new")
+        self.change_finger(11)
+        self.publish("改壞")
+        self.cli("rollback", "V1.0")
+        self.assertEqual(self.cur.name, "V1.2")
+        self.publish("退回")
+        self.assertTrue((self.cur / "輸出/列印/指爪_V1.0.stl").is_file())
+        self.assertEqual(self.pending(), {})
 
-    def test_parameter_change_requires_revision(self):
-        params = self.root / "params.yaml"
-        params.write_text("kerf_compensation: none\nvalues: {fit: 0.2}\n", encoding="utf-8")
-        self.parts(self.printed(params=["fit"]), self.laser())
-        self.release()
-        params.write_text("kerf_compensation: none\nvalues: {fit: 0.3}\n", encoding="utf-8")
-        self.assertIn("PARAM_CHANGED", self.codes())
+    def test_discard_returns_to_published(self):
+        self.publish("首版")
+        self.cli("new")
+        self.change_finger(11)
+        self.cli("discard", expect=2)
+        self.cli("discard", "--yes")
+        self.assertEqual(self.cur.name, "V1.0")
+        self.assertEqual(len(list((self.root / "舊版本/_放棄").iterdir())), 1)
+        self.cli("verify")
 
-    def test_tampered_release_is_detected(self):
-        self.release()
-        box_stl(self.rel("R01/stl/TST-P-001_A_base.stl"), x=99)
+    def test_major_version(self):
+        self.cli("new", "--major", expect=2)
+        self.publish("首版")
+        self.cli("new")
+        self.cli("new", "--major")
+        self.assertEqual(self.cur.name, "V2.0")
+
+    def test_edit_after_publish_is_reported(self):
+        self.publish("首版")
+        self.change_finger(11)
+        self.assertIn("出版後被改過", self.cli("status"))
+        self.assertIn("夾爪/指爪.stl", self.cli("new"))
+
+    def test_reject_and_status(self):
+        self.publish("首版")
+        self.cli("new")
+        self.publish("試")
+        self.cli("reject", "V1.1", "--reason", "卡住")
+        self.assertIn("不採用：卡住", self.cli("status"))
+
+    def test_tampered_old_file_blocks_reuse(self):
+        self.publish("首版")
+        self.cli("new")
+        box_stl(self.root / "舊版本/V1.0/輸出/列印/指爪_V1.0.stl", x=99)
         self.cli("verify", expect=2)
-        self.assertIn("RELEASE_TAMPERED", self.codes())
+        self.assertIn("FILE_INVALID", self.codes())
 
-    def test_lfs_pointer_is_explained(self):
-        self.release()
-        self.rel("R01/stl/TST-P-001_A_base.stl").write_bytes(
-            b"version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 1\n")
-        self.assertIn("git lfs pull", self.cli("verify", expect=2))
+    def test_drawing_must_follow_part(self):
+        self.parts(指爪=printed(出圖=True))
+        self.assertIn("NO_DRAWING", self.codes())
+        pdf_file(self.cur / "夾爪" / "指爪.pdf")
+        self.publish("首版")
+        self.cli("new")
+        self.change_finger(11)
+        self.assertIn("STALE_DRAWING", self.codes())
+        pdf_file(self.cur / "夾爪" / "指爪.pdf", "b")
+        self.publish("改")
+        self.assertTrue((self.cur / "輸出/工程圖/指爪_V1.1.pdf").is_file())
 
-    def test_withdraw_forces_new_revision(self):
-        self.release()
-        self.cli("withdraw", "R01", "--by", "王小明", "--reason", "孔距錯", "--parts", "TST-P-001")
-        self.assertTrue(self.rel("R01_WITHDRAWN/WITHDRAWN.yaml").is_file())
-        self.assertIn("WITHDRAWN_REV", self.codes())
-        self.parts(self.printed(rev="B"), self.laser())
-        self.export_printed(x=12)
-        self.cli("import")
-        self.release("修正孔距")
-        self.assertTrue(self.rel("R02").is_dir())
-        self.assertTrue(self.rel("_archive/R01_WITHDRAWN").is_dir())
-
-    def test_made_quantities_are_deducted(self):
-        made = self.root / "04_production" / "made.csv"
-        made.write_text("id,rev,qty\nTST-P-001,A,1\nTST-L-001,A,1\n", encoding="utf-8")
-        self.release()
-        rework = read_csv(self.rel("R01") / "lists" / "TST_R01_rework.csv")
-        self.assertEqual([(r["料號"], r["需製作數量"]) for r in rework], [("TST-P-001", "1")])
+    def test_user_file_in_output_survives_publish(self):
+        (self.cur / "輸出" / "組裝說明.pdf").write_bytes(b"%PDF")
+        self.publish("首版")
+        self.assertTrue((self.cur / "輸出" / "組裝說明.pdf").is_file())
 
 
 class CheckTest(ProjectCase):
-    def test_list_columns_are_strings(self):
-        for name, columns in rules()["lists"].items():
-            self.assertTrue(all(isinstance(v, str) for c in columns for v in c), name)
+    def test_list_headers_are_strings(self):
+        for headers in rules()["lists"].values():
+            self.assertTrue(all(isinstance(h, str) for h in headers))
 
-    def test_stale_source_needs_real_reexport(self):
-        source = self.root / "01_design" / "native" / "model.scad"
-        source.write_text("cube(1);", encoding="utf-8")
-        self.parts(self.printed(source="native/model.scad"))
-        self.export_printed()
-        self.cli("import")
-        self.assertEqual(self.codes(), set())
-        source.write_text("cube(2);", encoding="utf-8")
-        self.assertIn("STALE_SOURCE", self.codes())
-        self.assertIn("未更新", self.cli("import"))
-        self.assertIn("STALE_SOURCE", self.codes())
-        self.cli("import", "--confirm-unchanged", "TST-P-001_base.stl", "TST-P-001_base.step")
-        self.assertEqual(self.codes(), set())
+    def test_blocks_what_would_ruin_the_part(self):
+        self.parts(指爪=printed(), 面板=laser())
+        box_stl(self.cur / "指爪.stl", drop=1)
+        dxf_file(self.cur / "面板.dxf", extra=lambda m: m.add_line((5, 5), (9, 5), dxfattribs={"layer": "CUT"}))
+        self.assertLessEqual({"MESH_OPEN", "DXF_OPEN"}, self.codes())
+        self.publish(expect=2)
+        self.assertFalse((self.cur / "輸出" / "manifest.json").exists())
 
-    def test_edited_export_must_be_imported(self):
-        self.parts(self.printed())
-        self.export_printed()
-        self.assertIn("NOT_IMPORTED", self.codes())
+    def test_ignore_and_banned(self):
+        self.parts(指爪=printed(忽略={"MESH_OPEN": "切片可修"}),
+                   面板=laser(材料="PVC", 忽略={"BANNED_MATERIAL": "試"}))
+        box_stl(self.cur / "指爪.stl", drop=1)
+        dxf_file(self.cur / "面板.dxf")
+        self.assertEqual(self.codes(), {"BANNED_MATERIAL"})
 
-    def test_stl_problems(self):
-        self.parts(self.printed(expected_size_mm=[10, 20, 5]))
-        self.export_printed(drop=1)
-        self.cli("import")
-        self.assertIn("MESH_OPEN", self.codes())
-        self.export_printed(x=300)
-        self.cli("import")
-        self.assertLessEqual({"TOO_LARGE", "SIZE_MISMATCH"}, self.codes())
-        self.export_printed(x=0.4, y=0.8, z=0.2)
-        self.cli("import")
-        self.assertIn("UNIT_SUSPECT", self.codes())
+    def test_bad_entries(self):
+        self.parts(a=printed(數量=0), b={"製程": "鑄造", "數量": 1}, c=printed())
+        self.assertLessEqual({"BAD_QTY", "BAD_PROCESS", "MISSING_FILE"}, self.codes())
 
-    def test_dxf_problems(self):
-        self.parts(self.laser())
-        path = self.ex / "TST-L-001_panel.dxf"
-        cases = {
-            "DXF_DUPLICATE": lambda m: m.add_line((5, 0), (25, 0), dxfattribs={"layer": "CUT"}),
-            "DXF_OPEN": lambda m: m.add_line((5, 5), (15, 5), dxfattribs={"layer": "CUT"}),
-            "DXF_ANNOTATION": lambda m: m.add_text("圖框", dxfattribs={"layer": "CUT"}),
-            "DXF_LAYER": lambda m: m.add_circle((5, 5), 1, dxfattribs={"layer": "misc"}),
-        }
-        for code, extra in cases.items():
-            dxf_file(path, extra=extra)
-            self.cli("import")
-            self.assertIn(code, self.codes(), code)
-        dxf_file(path, units=1)
-        self.cli("import")
-        self.assertIn("UNIT_SUSPECT", self.codes())
-        dxf_file(path, width=900)
-        self.cli("import")
-        self.assertIn("TOO_LARGE", self.codes())
-
-    def test_dxf_closed_shapes_pass(self):
-        def extra(m):
-            attrs = {"layer": "CUT"}
-            m.add_circle((10, 10), 3, dxfattribs=attrs)
-            m.add_line((40, 0), (50, 0), dxfattribs=attrs)
-            m.add_arc((45, 0), 5, 0, 180, dxfattribs=attrs)
-            m.add_line((0, 5), (10, 5), dxfattribs={"layer": "ENGRAVE"})
-        self.parts(self.laser())
-        dxf_file(self.ex / "TST-L-001_panel.dxf", extra=extra)
-        self.cli("import")
-        self.assertEqual(self.codes(), set())
-
-    def test_banned_material_cannot_be_waived_or_trialled(self):
-        self.parts(self.laser(material="PVC 板", waivers={"BANNED_MATERIAL": "試試"}))
-        dxf_file(self.ex / "TST-L-001_panel.dxf")
-        self.cli("import")
-        self.assertIn("BANNED_MATERIAL", self.codes())
-        self.cli("trial", expect=2)
-
-    def test_material_matching_is_by_word(self):
-        self.parts(self.laser(material="Spec board"))
-        self.assertNotIn("CAUTION_MATERIAL", self.codes("warn"))
-
-    def test_waiver_downgrades_and_is_recorded(self):
-        self.parts(self.printed(waivers={"MESH_OPEN": "切片軟體可修復"}))
-        self.export_printed(drop=1)
-        self.cli("import")
-        self.assertEqual(self.codes(), set())
-        self.release()
-        manifest = json.loads((self.root / "02_release/R01/manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["waivers"][0]["code"], "MESH_OPEN")
-
-    def test_bad_data(self):
-        self.parts(self.printed(rev=False), self.laser(id="TST-P-002"))
-        self.assertLessEqual({"BAD_REV", "BAD_ID"}, self.codes())
-        self.parts(self.printed(origin="downloaded"))
-        self.assertIn("NO_LICENSE", self.codes())
-
-    def test_required_drawing_and_unused_file(self):
-        self.parts(self.printed(drawing_required=True))
-        self.export_printed()
-        dxf_file(self.ex / "TST-P-001_base.dxf")
-        self.cli("import")
-        self.assertIn("MISSING_FILE", self.codes())
-        self.assertIn("UNUSED_FILE", self.codes("warn"))
-        (self.ex / "TST-P-001_base.pdf").write_bytes(b"%PDF-1.4\n/MediaBox [0 0 842 595]\n")
-        self.cli("import")
-        self.assertEqual(self.codes(), set())
-
-    def test_trial_marks_draft(self):
-        self.parts(self.printed())
-        self.export_printed()
-        self.cli("trial", "--note", "測配合")
-        self.assertTrue((self.root / "03_trial/T001/TST-P-001_A_base_DRAFT.stl").is_file())
-
-    def test_compare_bom(self):
-        self.parts(self.printed())
-        bom = self.tmp / "bom.csv"
-        bom.write_text("料號,數量\nTST-P-001,3\n", encoding="utf-8-sig")
-        self.cli("compare-bom", "--csv", str(bom), expect=2)
-
-    def test_lite_project(self):
-        lite = self.tmp / "lite"
-        self.cli("init", "--code", "LT", "--lite", project=lite)
-        self.assertFalse((lite / "profiles").exists())
-        self.assertTrue((lite / ".gitattributes").is_file())
-
-
-class AdoptTest(ProjectCase):
-    def setUp(self):
-        super().setUp()
-        self.old = self.tmp / "old"
-        (self.old / "OldVersions").mkdir(parents=True)
-        (self.old / "bracket.ipt").write_bytes(b"native")
-        box_stl(self.old / "bracket.stl")
-        box_stl(self.old / "bracket_v2.stl", x=12)
-        dxf_file(self.old / "side.dxf")
-        (self.old / "OldVersions" / "bracket.0001.ipt").write_bytes(b"old")
-        self.out = self.tmp / "plan"
-
-    def snapshot(self):
-        return {p.relative_to(self.old).as_posix(): p.read_bytes() for p in self.old.rglob("*") if p.is_file()}
-
-    def test_scan_and_apply_keep_source_untouched(self):
-        before = self.snapshot()
-        self.cli("adopt", "scan", "--source", str(self.old), "--out", str(self.out))
-        plan = self.out / "adopt_plan.csv"
-        rows = read_csv(plan)
-        ids = {r["part_id"] for r in rows if r["part_id"]}
-        self.assertEqual(ids, {"TST-P-001", "TST-L-001"})
-        self.cli("adopt", "apply", "--source", str(self.old), "--plan", str(plan))
-        self.assertEqual(before, self.snapshot())
-        design = self.root / "01_design"
-        self.assertTrue((design / "native/legacy/bracket.ipt").is_file())
-        self.assertFalse((design / "native/legacy/OldVersions").exists())
-        self.assertIn("UNVERIFIED", self.codes())
-        self.assertIn("native/legacy/bracket.ipt", (self.root / "parts.yaml").read_text(encoding="utf-8"))
-        self.cli("adopt", "apply", "--source", str(self.old), "--plan", str(plan))
-
-    def test_apply_rejects_paths_outside_project(self):
-        plan = self.tmp / "evil.csv"
-        for new_path in ("../escape.txt", "02_release/R01/x.stl"):
-            plan.write_text(f"action,type,old_path,new_path\ncopy,other,bracket.ipt,{new_path}\n",
-                            encoding="utf-8")
-            self.cli("adopt", "apply", "--source", str(self.old), "--plan", str(plan), expect=2)
+    def test_duplicate_export_is_ambiguous(self):
+        self.parts(指爪=printed())
+        box_stl(self.cur / "a" / "指爪.stl")
+        box_stl(self.cur / "b" / "指爪.stl")
+        self.assertIn("AMBIGUOUS", self.codes())
 
 
 if __name__ == "__main__":

@@ -1,60 +1,71 @@
 ---
 name: cad-release
-description: 3D 列印與雷切工程專案的工作流：資料夾與命名規範、料件與參數、STL/STEP/DXF 檢查、BOM/列印/切割/採購清單、版本發布與作廢、試印試切、整理舊專案。不限 CAD 軟體。當使用者要建立或整理 CAD 工程專案、出清單、發布或改版、檢查列印檔或雷切檔時使用。
+description: 3D 列印與雷切專案的工作流：Claude 畫圖（CadQuery，或使用者的 CAD 匯出檔）、出版完整版本與清單、記錄已製作零件、改版與版本管理。當使用者要開 CAD 專案、畫零件或機構、出版、出清單、記錄印好了、改版、退回舊版時使用。
 ---
 
 # cad-release
 
-不綁 CAD：任何軟體匯出的 STEP、STL、DXF、PDF 都能用。建模與匯出由使用者或該 CAD 的工具完成，本 skill 負責管理、檢查與發布。
-
-指令一律用本資料夾內的腳本，`<skill>` 是本 SKILL.md 所在資料夾：
+循環只有四步：**畫圖 → 出版 → 製作 → 改版**。使用者用講的，指令由你執行。不要叫使用者改檔名、填設定檔或跑指令。
 
 ```
 python <skill>/scripts/cad_release.py <指令> --project <專案資料夾>
 ```
 
-第一次使用先安裝 `pip install -r <skill>/requirements.txt`。
+`<skill>` 是本檔所在資料夾。第一次使用：`pip install -r <skill>/requirements.txt`。
 
 ## 必守規則
 
-1. **不自行補值。** 尺寸、板厚、功率、速度、重量、列印時間、授權不知道就留空或寫「待確認」，向使用者詢問。
-2. **發布、作廢、豁免由使用者決定。** 只有使用者明確同意並給出姓名時才執行 `release` / `withdraw`，`--approved-by` 填使用者給的名字。
-3. **`--checklist-confirmed` 只在使用者逐項確認過 `specs/release-checklist.md` 後使用。**
-4. **不手動修改 `02_release/`、`01_design/exports.yaml`、舊專案來源資料夾。**
-5. **檢查沒過就回報原因與修法**，不為了通過而改料件資料、刪檔或加豁免。
-6. 雷切禁用材料（見 `rules/rules.yaml`）不協助產生切割檔。
+1. **改圖前先看版本狀態。** 目前版本是「已出版」時，先跑 `new`，再動任何檔案。
+2. **舊版本資料夾唯讀。**
+3. **不自行補值。** 實測尺寸、板厚、功率、速度、授權不知道就問或留空。
+4. **出版由使用者說了才做。** 畫完先給預覽，使用者同意後再出版。
+5. `discard` 要使用者明確同意。大版號由使用者決定，你可以建議。
+6. 不為了通過檢查而改數量、材料或加 `忽略`。禁用雷切材料不協助切割。
 
-## 流程
+## 對照表
 
-| 階段 | 做什麼 | 指令 / 文件 |
-|---|---|---|
-| 1 建案 | 建資料夾；改 `project.yaml` 的機台範圍 | `init --code RBT [--lite]` |
-| 1' 整理舊案 | 掃描、給使用者看計畫、確認後複製 | `adopt scan` / `adopt apply`，見 `specs/adopt.md` |
-| 2 需求 | 填 `00_docs/requirements.md`、`params.yaml`，使用者確認後才建模 | `specs/parameters.md` |
-| 3 建模 | 用使用者的 CAD（Inventor 可用 `inventor-cad` skill）；登記料件到 `parts.yaml` | `specs/folder-and-naming.md` |
-| 4 匯入 | 匯出檔放 `01_design/exchange/`，檔名 `<料號>_<名稱>.<副檔名>` | `import` |
-| 5 檢查 | 逐條回報錯誤與修法 | `check` |
-| 6 試作 | 試印、試切；結果寫回參數 | `trial --parts ... --note ...` |
-| 7 發布 | 走檢查清單，取得使用者確認 | `release --approved-by ... --reason ... --checklist-confirmed` |
-| 7' 版控 | 提交、打 tag（使用者要求推送時才推送） | `git add -A`、`git commit`、`git tag R01` |
-| 8 變更 | 升版次或給新料號，重新匯出、匯入、發布 | `specs/versioning-release.md` |
+| 使用者說 | 你做 |
+|---|---|
+| 開一個新專案 | `init --name …`；問用途與限制寫進 `文件/需求.md`；改 `專案.yaml` 的機台範圍 |
+| 畫 / 改某機構 | （必要時 `new`）寫模型、更新 `零件.yaml`、`preview`，自己先看 PNG 確認，再傳給使用者 |
+| 出版 | 缺數量或材料先問；`publish --reason "一句話"`；回報變更與待製作；提交並打 tag |
+| 改了但舊件能用 | `publish … --compatible 零件名` |
+| 指爪印好了 | `made --part 指爪`（部分完成加 `--qty`）；都好了用 `made --all` |
+| 升大版 | `new --major` |
+| 放棄這次修改 | 確認後 `discard --yes` |
+| 退回 V1.1 | `rollback V1.1`，給預覽，再出版 |
+| V1.2 不採用 | `reject V1.2 --reason …` |
+| 清掉很舊的版本 | 確認該版有 Git tag 後，才移除 `舊版本/Vx.y` |
+| 現在做到哪 | `status` |
 
-其他指令：`status`、`verify`（核對舊版沒被改動）、`withdraw R02 --by ... --reason ... [--parts ...]`、`compare-bom --csv bom.csv`。
+`new` 會把目前版本搬到 `舊版本/`、建立下一版草稿並清空 `輸出/`。
 
-製作完成的數量記在 `04_production/made.csv`（欄位 `id,rev,qty,date,note`），下一版的重印重切清單會扣掉。
+## 畫圖
+
+讀 `specs/drawing.md`。重點：
+
+- 模型寫在機構資料夾的 `.py`，`build(p)` 回傳 `{零件名: 形狀}`。
+- 尺寸取自 `介面與參數.yaml`，不要寫死接合尺寸。
+- 改到介面尺寸時，先告訴使用者哪些機構受影響，再一起改。
+- 列印件照列印方向建模；雷切件平放在 XY 平面，厚度等於板厚。
+
+使用者用 Inventor 等 CAD 畫時：把匯出檔以 `<零件名>.stl/.dxf/.step/.pdf` 放在機構資料夾，`零件.yaml` 不寫 `模型`。原始檔改了要重新匯出，腳本偵測不到忘了匯出。
+
+## 出版與版控
+
+`publish` 產生 `Vx.y/輸出/`。成功後：
+
+```
+git add -A && git commit -m "V1.1" && git tag V1.1
+```
+
+專案第一次使用先 `git init`、`git lfs install`。推送到遠端要使用者要求。
 
 ## 目前不支援
 
-- 自動從 CAD 匯出、把參數寫回 CAD。
-- 自動產生或標註工程圖。工程圖由使用者在 CAD 出 PDF；腳本只檢查有沒有缺、紙張大小，**尺寸與圖框內容需人工看**。
-- 3MF、SVG 只收檔不檢查內容。
-- 組裝說明書不在本 skill；Inventor 組立可用 `inventor-assembly-instructions`，PDF 放 `01_design/exchange/manual/` 會一併收進發布版。
+- 整理既有的舊專案（下一步重做）。
+- Inventor 的 `.iam` 自動匯出與打包；複製版本資料夾後 IAM 參照是否正確**尚未實測**，使用前請在 Inventor 開啟確認抓的是該版資料夾的零件。
+- 帶尺寸標註的工程圖自動產生。`出圖: true` 的零件要有使用者或 CAD 產生的 PDF。
+- 組裝說明書：可用 `inventor-assembly-instructions`，PDF 放 `輸出/組裝說明.pdf`。
 
-## 文件
-
-- `specs/folder-and-naming.md`：資料夾、料號、`parts.yaml` 欄位
-- `specs/outputs.md`：各種產出的格式
-- `specs/parameters.md`：設計參數與製程參數
-- `specs/versioning-release.md`：版次、發布、作廢
-- `specs/adopt.md`：整理舊專案
-- `specs/release-checklist.md`：發布前人工確認
+文件：`specs/structure.md`（結構與欄位）、`specs/versioning.md`（版本規則）、`specs/drawing.md`（畫圖與輸出規定）。
