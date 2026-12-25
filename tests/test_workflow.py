@@ -1,6 +1,7 @@
 import json
 import unittest
 
+import yaml
 from openpyxl import load_workbook
 
 from helpers import ProjectCase, box_stl, dxf_file, laser, pdf_file, printed
@@ -137,6 +138,56 @@ class FlowTest(ProjectCase):
         (self.cur / "輸出" / "組裝說明.pdf").write_bytes(b"%PDF")
         self.publish("首版")
         self.assertTrue((self.cur / "輸出" / "組裝說明.pdf").is_file())
+
+
+class TidyTest(ProjectCase):
+    def make_old_layout(self):
+        """把新專案改回舊結構：模組、IAM、yaml 都在版本第一層。"""
+        for folder in ("模型", "設定"):
+            for child in (self.cur / folder).iterdir():
+                child.rename(self.cur / child.name)
+            (self.cur / folder).rmdir()
+        self.parts(指爪=printed())
+        box_stl(self.cur / "夾爪模組" / "指爪.stl")
+        (self.cur / "R18-2_four_hole.iam").write_bytes(b"assembly")
+
+    def parts(self, **parts):
+        path = self.cur / "設定" / "零件.yaml"
+        if not path.parent.is_dir():
+            path = self.cur / "零件.yaml"
+        path.write_text(yaml.safe_dump({"零件": parts}, allow_unicode=True), encoding="utf-8")
+
+    def top(self):
+        return sorted(p.name for p in self.cur.iterdir())
+
+    def test_tidy_published_old_layout(self):
+        self.make_old_layout()
+        self.publish("舊結構出版")
+        self.assertIn("舊的資料夾結構", self.cli("status"))
+        self.cli("tidy")
+        self.assertEqual(self.top(), sorted(["模型", "設定", "輸出"]))
+        self.assertEqual((self.cur / "模型/整機.iam").read_bytes(), b"assembly")
+        self.assertTrue((self.cur / "模型/夾爪模組/指爪.stl").is_file())
+        status = self.cli("status")
+        self.assertNotIn("出版後被改過", status)
+        self.assertNotIn("舊的資料夾結構", status)
+        self.cli("verify")
+        self.assertIn("已經是整理好的結構", self.cli("tidy"))
+        self.cli("new")
+        self.assertEqual(self.top(), sorted(["模型", "設定", "輸出"]))
+        self.publish("整理後")
+        manifest = json.loads((self.cur / "輸出/manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["零件"]["指爪"]["版本"], "V1.0")
+        self.assertEqual(manifest["零件"]["指爪"]["機構"], "夾爪模組")
+
+    def test_tidy_refuses_to_guess_between_assemblies(self):
+        self.make_old_layout()
+        (self.cur / "other.iam").write_bytes(b"x")
+        before = self.top()
+        self.cli("tidy", expect=2)
+        self.assertEqual(self.top(), before)
+        self.cli("tidy", "--keep-name")
+        self.assertTrue((self.cur / "模型/R18-2_four_hole.iam").is_file())
 
 
 class CheckTest(ProjectCase):

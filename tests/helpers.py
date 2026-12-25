@@ -63,7 +63,7 @@ class ProjectCase(unittest.TestCase):
         return Project(self.root).current().path
 
     def parts(self, **parts):
-        (self.cur / "零件.yaml").write_text(
+        (self.cur / "設定" / "零件.yaml").write_text(
             yaml.safe_dump({"零件": parts}, allow_unicode=True), encoding="utf-8")
 
     def codes(self, level="error"):

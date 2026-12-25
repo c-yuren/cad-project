@@ -28,14 +28,14 @@ def build(parts, p):
 class CadQueryTest(ProjectCase):
     def setUp(self):
         super().setUp()
-        (self.cur / "夾爪").mkdir()
-        (self.cur / "夾爪" / "夾爪.py").write_text(MODEL, encoding="utf-8")
-        (self.cur / "整機.py").write_text(ASSEMBLY, encoding="utf-8")
+        (self.cur / "模型" / "夾爪").mkdir()
+        (self.cur / "模型" / "夾爪" / "夾爪.py").write_text(MODEL, encoding="utf-8")
+        (self.cur / "模型" / "整機.py").write_text(ASSEMBLY, encoding="utf-8")
         self.params(40)
         self.parts(指爪=printed(模型="夾爪/夾爪.py"), 面板=laser(模型="夾爪/夾爪.py"))
 
     def params(self, length, thickness=3.0):
-        (self.cur / "介面與參數.yaml").write_text(
+        (self.cur / "設定" / "介面與參數.yaml").write_text(
             f"切縫補償: 雷切軟體\n參數: {{finger_len: {length}, t: {thickness}}}\n", encoding="utf-8")
 
     def manifest(self):
@@ -64,13 +64,13 @@ class CadQueryTest(ProjectCase):
         self.params(40, thickness=2.0)
         self.assertIn("NOT_FLAT", self.codes())
         self.params(40)
-        path = self.cur / "夾爪" / "夾爪.py"
+        path = self.cur / "模型" / "夾爪" / "夾爪.py"
         path.write_text(MODEL.replace('return {', 'plate = plate.faces(">Z").workplane().center(0, 15)'
                                       '.rect(5, 5).cutBlind(-1)\n    return {'), encoding="utf-8")
         self.assertIn("NOT_FLAT", self.codes())
 
     def test_model_error_is_reported(self):
-        (self.cur / "夾爪" / "夾爪.py").write_text("def build(p):\n    return 1 / 0\n", encoding="utf-8")
+        (self.cur / "模型" / "夾爪" / "夾爪.py").write_text("def build(p):\n    return 1 / 0\n", encoding="utf-8")
         self.assertIn("MODEL", self.codes())
 
 

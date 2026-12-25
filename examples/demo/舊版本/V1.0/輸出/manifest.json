@@ -127,11 +127,11 @@
     "雷切/底板_V1.0.dxf": "3718dbb34de92da51c9449c4ec29c579792533aa78879ec27b333f29161790d3"
   },
   "sources": {
-    "介面與參數.yaml": "9c7c78e43cc3839b40bcdb37d8d8a863ee3c7ea925a7287a27852c24f779d95d",
-    "夾爪/夾爪.py": "f8431f17a4b8df719cf5fd19d745ee08924075a3c1b923994d92287ab63cced8",
-    "底座/底座.py": "8f153824134c0fe4bda0394aafa6b63e7b33efe643c5ede0b221461a3814e880",
-    "整機.py": "1a5287453298ac2aefbf527221ad4d57fd9e29b860e039b2ef861846287576ad",
-    "零件.yaml": "0dfebf7bc05f5fdb5c339804a043c963bb2d679aa2fe7c22dff6308cb908f117"
+    "設定/介面與參數.yaml": "9c7c78e43cc3839b40bcdb37d8d8a863ee3c7ea925a7287a27852c24f779d95d",
+    "模型/夾爪/夾爪.py": "f8431f17a4b8df719cf5fd19d745ee08924075a3c1b923994d92287ab63cced8",
+    "模型/底座/底座.py": "8f153824134c0fe4bda0394aafa6b63e7b33efe643c5ede0b221461a3814e880",
+    "模型/整機.py": "1a5287453298ac2aefbf527221ad4d57fd9e29b860e039b2ef861846287576ad",
+    "設定/零件.yaml": "0dfebf7bc05f5fdb5c339804a043c963bb2d679aa2fe7c22dff6308cb908f117"
   },
   "warnings": []
 }

@@ -42,7 +42,7 @@ def _isolated(folder):
 
 
 def _call(version, path, *args):
-    with _isolated(version.path):
+    with _isolated(version.models):
         try:
             scope = runpy.run_path(str(path))
             if "build" not in scope:
@@ -74,7 +74,7 @@ class Models:
         return value if isinstance(value, dict) else {"solid": value}
 
     def assembly(self, parts):
-        path = self.version.path / "整機.py"
+        path = self.version.models / "整機.py"
         if not path.is_file():
             return None
         cadquery()

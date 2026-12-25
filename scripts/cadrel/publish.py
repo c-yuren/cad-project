@@ -12,7 +12,7 @@ from openpyxl.utils import get_column_letter
 from . import model
 from .common import Finding, UserError, is_lfs_pointer, now, read_csv, rules, save_yaml, sha256, write_csv
 from .geometry import inspect
-from .project import OUTPUT, PUBLISHED, version_key
+from .project import MODELS, PUBLISHED, version_key
 
 NEVER_IGNORE = {"BANNED_MATERIAL", "BAD_NAME", "BAD_PROCESS", "BAD_QTY", "FILE_INVALID", "MODEL"}
 GENERATED = ["列印", "雷切", "STEP", "工程圖", "預覽", "清單.xlsx", "整機.step", "manifest.json"]
@@ -110,6 +110,8 @@ class Build:
                                           for p in files.values()), "")
         if not mechanism:
             parts = pathlib.PurePosixPath(anchor).parts
+            if parts and parts[0] == MODELS:
+                parts = parts[1:]
             mechanism = parts[0] if len(parts) > 1 else ""
         record = {"製程": process, "機構": mechanism, "數量": qty, "材料": material, "板厚": thickness,
                   "版本": self.version.name, "可沿用": [], "檔案": {}, "圖面版本": None,
@@ -234,7 +236,7 @@ class Build:
         record["檔案"][kind] = rel
 
     def _assembly(self, models):
-        if not (self.version.path / "整機.py").is_file():
+        if not (self.version.models / "整機.py").is_file():
             return
         try:
             shapes = dict(self.shapes)
@@ -439,7 +441,7 @@ def publish(project, reason, compatible=()):
         except PermissionError as exc:
             raise UserError(f"無法寫入輸出資料夾，請先關閉開啟中的檔案：{exc.filename}") from exc
     lines = changes(build.parts, build.previous)
-    save_yaml(version.path / "版本.yaml",
+    save_yaml(version.setting("版本.yaml"),
               {**version.info, "版本": version.name, "狀態": PUBLISHED, "出版日期": now(), "原因": reason})
     _changelog(project, "\n".join(
         [f"## {version.name} — {now()[:10]}", "", f"- 原因：{reason}"] +
@@ -505,7 +507,7 @@ def preview(project, only=()):
                 continue
             size = model.preview_png(stl, folder / f"{name}.png")
             made.append((folder / f"{name}.png", size))
-        if not only and (version.path / "整機.py").is_file():
+        if not only and (version.models / "整機.py").is_file():
             stl = pathlib.Path(temp) / "assembly.stl"
             model.export_stl(models.assembly(shapes).toCompound(), stl)
             made.append((folder / "整機.png", model.preview_png(stl, folder / "整機.png")))

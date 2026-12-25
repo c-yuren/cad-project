@@ -1,9 +1,10 @@
 """版本管理：開新版、放棄、退回、不採用、核對。"""
+import json
 import shutil
 import time
 
 from .common import UserError, is_lfs_pointer, now, save_yaml, sha256
-from .project import DRAFT, OUTPUT, PUBLISHED, Version, version_key
+from .project import DRAFT, MODELS, OUTPUT, PUBLISHED, SETTING_FILES, SETTINGS, Version, version_key
 from .publish import _changelog
 
 
@@ -42,7 +43,7 @@ def _advance(project, current, target, content):
     shutil.copytree(content.path, temp, ignore=_ignore)
     shutil.rmtree(temp / OUTPUT, ignore_errors=True)
     (temp / OUTPUT).mkdir()
-    save_yaml(temp / "版本.yaml",
+    save_yaml(Version(temp).setting("版本.yaml"),
               {"版本": target, "狀態": DRAFT, "前版": current.name, "基於": content.name})
     try:
         _rename(current.path, backup)
@@ -67,7 +68,7 @@ def new_version(project, major=False):
         raise UserError(f"{current.name} 已經是大版號的草稿")
     target = _next(base, True)
     _rename(current.path, project.root / target)
-    save_yaml(project.root / target / "版本.yaml", {**current.info, "版本": target})
+    save_yaml(Version(project.root / target).setting("版本.yaml"), {**current.info, "版本": target})
     return Version(project.root / target), []
 
 
@@ -102,8 +103,75 @@ def reject(project, name, reason):
     version = next((v for v in project.versions() if v.name == name and v.state == PUBLISHED), None)
     if not version or not reason.strip():
         raise UserError(f"需要已出版的版本與原因：{name}")
-    save_yaml(version.path / "版本.yaml", {**version.info, "不採用": reason})
+    save_yaml(version.setting("版本.yaml"), {**version.info, "不採用": reason})
     _changelog(project, f"## {name} 不採用 — {now()[:10]}\n\n- 原因：{reason}")
+
+
+def needs_tidy(version):
+    return not (version.path / MODELS).is_dir() or any((version.path / n).is_file() for n in SETTING_FILES)
+
+
+def tidy(project, keep_name=False):
+    """把目前版本整理成 模型/、輸出/、設定/ 三個資料夾，並把總組立改名為 整機.iam。
+
+    模型整包一起搬，檔案之間的相對位置不變。內容不改。
+    """
+    version = project.current()
+    root = version.path
+    moves = []                      # (來源, 目的)
+    for child in sorted(root.iterdir()):
+        if child.name in (OUTPUT, SETTINGS, MODELS) or child.name.startswith("."):
+            continue
+        moves.append((child, root / (SETTINGS if child.name in SETTING_FILES else MODELS) / child.name))
+    clash = [str(t.relative_to(root)) for _, t in moves if t.exists()]
+    if clash:
+        raise UserError("目的地已有同名項目，請先處理：" + ", ".join(clash))
+
+    renamed = None
+    if not keep_name:
+        tops = [s for s, _ in moves if s.is_file() and s.suffix.lower() == ".iam"]
+        if (root / MODELS).is_dir():
+            tops += [p for p in (root / MODELS).iterdir() if p.is_file() and p.suffix.lower() == ".iam"]
+        if len(tops) > 1:
+            raise UserError("第一層有多個 IAM，無法判斷哪個是整機：" + ", ".join(p.name for p in tops) +
+                            "。請移開多餘的，或加 --keep-name")
+        if tops and tops[0].name != "整機.iam":
+            old = tops[0]
+            target = root / MODELS / "整機.iam"
+            if target.exists():
+                raise UserError("整機.iam 已經存在")
+            planned = dict(moves)
+            if old in planned:
+                moves = [(s, target if s == old else t) for s, t in moves]
+            else:
+                moves.append((old, target))
+            renamed = old.name
+
+    (root / MODELS).mkdir(exist_ok=True)
+    (root / SETTINGS).mkdir(exist_ok=True)
+    mapping = {s.relative_to(root).as_posix(): t.relative_to(root).as_posix() for s, t in moves}
+    done = []
+    try:
+        for source, target in moves:
+            _rename(source, target)
+            done.append((source, target))
+    except (UserError, OSError):
+        for source, target in reversed(done):
+            target.rename(source)
+        raise
+
+    manifest = version.manifest
+    if manifest and mapping:        # 只更新路徑，雜湊值不變
+        def moved(rel):
+            if rel in mapping:
+                return mapping[rel]
+            head, sep, tail = rel.partition("/")
+            return mapping[head] + sep + tail if head in mapping else rel
+
+        manifest["sources"] = {moved(k): v for k, v in manifest.get("sources", {}).items()}
+        (version.output / "manifest.json").write_bytes(
+            (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    return version, moves, renamed
 
 
 def verify(project):

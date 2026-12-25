@@ -30,9 +30,9 @@ def cmd_init(a):
     config = (root / "專案.yaml").read_text(encoding="utf-8")
     name = json.dumps(a.name or root.name, ensure_ascii=False)
     (root / "專案.yaml").write_bytes(config.replace("名稱: 專案名稱", f"名稱: {name}").encode("utf-8"))
-    for folder in ("舊版本", "文件/測試紀錄", "文件/參考資料", "V1.0/輸出", "V1.0/共用"):
+    for folder in ("舊版本", "文件/測試紀錄", "文件/參考資料", "V1.0/輸出", "V1.0/模型/共用"):
         (root / folder).mkdir(parents=True, exist_ok=True)
-    save_yaml(root / "V1.0" / "版本.yaml", {"版本": "V1.0", "狀態": DRAFT})
+    save_yaml(root / "V1.0" / "設定" / "版本.yaml", {"版本": "V1.0", "狀態": DRAFT})
     print(f"已建立 {root}，目前版本 V1.0（草稿）")
 
 
@@ -122,9 +122,24 @@ def cmd_status(a):
         print(f"{version.name} [{mark}] {version.state} {version.info.get('原因', '')}{note}")
     if current.state == PUBLISHED and versions.modified_since_publish(current):
         print("警告：目前版本出版後被改過。修改前應先執行 new")
+    if versions.needs_tidy(current):
+        print("提示：目前版本是舊的資料夾結構，可用 tidy 整理")
     published = project.published()
     if published:
         _print_pending(publish.pending(project, published[-1].manifest["零件"]))
+
+
+def cmd_tidy(a):
+    version, moves, renamed = versions.tidy(Project(a.project), a.keep_name)
+    if not moves:
+        print(f"{version.name} 已經是整理好的結構")
+        return
+    for source, target in moves:
+        print(f"  {source.relative_to(version.path).as_posix()} -> {target.relative_to(version.path).as_posix()}")
+    if renamed:
+        print(f"總組立已改名：{renamed} -> 整機.iam。有圖面或其他組立參照舊檔名的話，請在 Inventor 重新指定")
+    if any((version.path / "模型").rglob("*.iam")):
+        print("請用 Inventor 開啟總組立，確認零件都抓得到且路徑在這個版本資料夾內")
 
 
 def cmd_verify(a):
@@ -163,6 +178,8 @@ def build_parser():
     p.add_argument("version")
     p.add_argument("--reason", required=True)
     command("status", cmd_status, "版本與待製作")
+    command("tidy", cmd_tidy, "整理成 模型/輸出/設定 結構").add_argument("--keep-name", action="store_true",
+                                                                help="總組立不改名為 整機.iam")
     command("verify", cmd_verify, "核對已出版檔案")
     return parser
 
